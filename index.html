@@ -645,6 +645,14 @@ html.js.motore-ko #nomotore{display:block}
     if (p.stato === "ok") return { cat:fascia(p.r), t:"SCORE2-Diabetes " + fmtR(p.r) };
     return { cat:null, t:"" };
   }
+  // i fattori singoli molto alti: ESC/EAS 2025, Tab. 3, p. 4364
+  function singoli(s, v) {
+    var l = [];
+    if (ok(v.ldl) && s.ldl >= SING.ldl[s.u]) l.push("LDL-C senza farmaci ≥" + (s.u === "mg" ? "190 mg/dL" : "4,9 mmol/L"));
+    if (ok(v.ct) && s.ct > SING.ct[s.u]) l.push("colesterolo totale &gt;" + (s.u === "mg" ? "310 mg/dL" : "8 mmol/L"));
+    if ((ok(v.pas) && v.pas >= SING.pas) || (ok(v.pad) && v.pad >= SING.pad)) l.push("PA ≥180/110 mmHg");
+    return l;
+  }
   // ESC/EAS 2025, Tab. 3, p. 4364: basta una riga, vale la piu' alta
   function cat25(s, v, d, n) {
     var r = [], g = v.egfr;
@@ -659,9 +667,7 @@ html.js.motore-ko #nomotore{display:block}
     if (ok(g) && g >= GFR.g30 && g < GFR.g60 && !s.dial) riga(2, "eGFR 30–59");
     if (ok(v.durata) && v.durata >= 10) riga(2, "diabete da almeno 10 anni");
     if (n.length === 1 || n.length === 2) riga(2, "diabete con un altro fattore di rischio: " + n.join(", "));
-    if (ok(v.ldl) && s.ldl >= SING.ldl[s.u]) riga(2, "LDL-C senza farmaci ≥" + (s.u === "mg" ? "190 mg/dL" : "4,9 mmol/L"));
-    if (ok(v.ct) && s.ct > SING.ct[s.u]) riga(2, "colesterolo totale &gt;" + (s.u === "mg" ? "310 mg/dL" : "8 mmol/L"));
-    if ((ok(v.pas) && v.pas >= SING.pas) || (ok(v.pad) && v.pad >= SING.pad)) riga(2, "PA ≥180/110 mmHg");
+    for (var j = 0, sg = singoli(s, v); j < sg.length; j++) riga(2, sg[j]);
     if (!r.length && ok(v.eta) && v.eta < ETA.giov && ok(v.durata) && v.durata < 10) riga(1, "tipo 2 sotto i 50 anni, da meno di 10 anni, senza altri fattori");
     var max = null, i;
     for (i = 0; i < r.length; i++) if (max === null || r[i].cat > max) max = r[i].cat;
@@ -699,6 +705,10 @@ html.js.motore-ko #nomotore{display:block}
     else f.tipo = "nessuna";
     // «basso» e' <5% nel 2023 e <2% nel 2025: fra 2 e 5% l'LDL-C segue la riga «moderato» del 2025 (vale la piu' alta)
     f.catL = f.cat === 0 && p.stato === "ok" && p.r >= BASSO25 ? 1 : f.cat;
+    // «almeno alto» per un fattore singolo molto alto, e nessun punteggio utilizzabile: la 2019 (p. 121) dice «in genere alto o molto alto».
+    // Finche' non si sa, l'obiettivo di LDL-C e' quello del molto alto (scelta del medico, 25/12/2026)
+    f.forse = f.cat === 2 && f.tipo === "almeno" && p.stato !== "ok" && singoli(s, v).length > 0;
+    if (f.forse) f.catL = 3;
     return f;
   }
   // che cosa manca per escludere un'ASCVD o un danno d'organo severo (ESC 2023, Tab. 7, p. 4060)
@@ -878,7 +888,7 @@ html.js.motore-ko #nomotore{display:block}
       else h += "<div>Nessuna riga delle due tabelle lo descrive" + (R.p.stato === "eta" ? ", e a questa età il punteggio non c'è" : "") + ". Le fonti non dicono dove metterlo: si guardano i fattori di rischio, uno per uno.</div>";
     } else {
       h = '<div class="esito"><span class="big">Rischio ' + (f.tipo === "almeno" ? "almeno " : "") + CATN[f.cat] + "</span>" + chip(CATK[f.cat], a.cat === f.cat && b.cat === f.cat ? "ESC 2023 e 2025" : (a.cat === f.cat ? "dalla ESC 2023" : (b.cat === f.cat ? "dalla ESC/EAS 2025" : "dal trapianto"))) + "</div>";
-      if (f.tipo === "almeno") h += nota("", "<b>«Almeno»</b>, non definitivo. " + (manca || (R.p.stato === "eta" ? "A questa età manca il punteggio, che potrebbe dire «molto alto»." : "Qui il punteggio non vale, e nessuna tabella chiude la categoria.")));
+      if (f.tipo === "almeno") h += nota("", "<b>«Almeno»</b>, non definitivo. " + (manca || (R.p.stato === "eta" ? "A questa età manca il punteggio, che potrebbe dire «molto alto»." : "Qui il punteggio non vale, e nessuna tabella chiude la categoria.")) + (f.forse ? " Per l'LDL-C, finché non si sa, vale l'obiettivo del molto alto (passo 8)." : ""));
     }
     r = a.cat !== null ? "<b>" + CATN[a.cat] + "</b>: " + a.t + "." : ((s.img || s.cac) && !s.asc ? "<b>non risponde</b>: chiede un'ASCVD clinicamente accertata, e " + (s.img ? "la sola imaging non lo è." : "il calcio coronarico da solo non lo è.") : "<b>non risponde</b>: il punteggio non c'è, e non risultano ASCVD o danno d'organo severo.");
     h += ed("ESC 2023 · Tab. 7, p. 4060", r, a.cat !== null && a.cat === f.cat);
@@ -899,13 +909,16 @@ html.js.motore-ko #nomotore{display:block}
     var v = R.v, f = R.f, u = s.u, h = "", o, c, x, cat = f.catL, basso = f.cat === 0 && f.catL === 1, prim = !s.asc && !s.img && !s.cac, ctg = ["", "", "", ""], i, dato, meta, dopo;
     if (cat === null) return { bar:null, h:'<div class="esito">' + chip("kx", "—") + '<span class="muted">' + (f.tipo === "nessuna" ? "nessuna delle due tabelle dà una categoria, quindi non c'è un obiettivo scritto: decidi sui fattori di rischio" : "l'obiettivo dipende dalla categoria, che manca ancora") + "</span></div>" + (s.fert ? noStat() : "") };
     o = obiettivo(s, v, cat);
-    h = '<div class="esito"><span class="big">' + due(cat, u) + "</span>" + chip(CATK[cat], basso ? "riga «moderato» del 2025" : "rischio " + (f.tipo === "almeno" ? "almeno " : "") + CATN[cat]) + "</div>";
+    h = '<div class="esito"><span class="big">' + due(cat, u) + "</span>" + chip(CATK[f.forse ? f.cat : cat], basso ? "riga «moderato» del 2025" : "rischio " + (f.tipo === "almeno" ? "almeno " : "") + CATN[f.forse ? f.cat : cat]) + "</div>";
     if (cat >= 2) h += "<div>E almeno il <b>50% in meno</b> del valore senza farmaci: due condizioni, tutt'e due.</div>";
-    if (o.serve !== null) h += "<div>Partenza " + fob2(s.ldl, u) + " " + un(u) + ": la metà è " + fob2(o.meta, u) + (o.meta <= o.v ? ", più bassa della soglia: <b>serve non oltre " + fob2(o.meta, u) + " " + un(u) + "</b>." : ": comanda la soglia, <b>&lt;" + fob(o.v, u) + " " + un(u) + "</b>.") + "</div>";
+    if (o.serve !== null) h += "<div>Partenza " + fob2(s.ldl, u) + " " + un(u) + ": la metà è " + fob2(o.meta, u) + (o.meta < o.v ? ", più bassa della soglia: <b>serve non oltre " + fob2(o.meta, u) + " " + un(u) + "</b>." : ": comanda la soglia, <b>&lt;" + fob(o.v, u) + " " + un(u) + "</b>.") + "</div>";
+    if (f.forse) h += nota("", "<b>Finché non si sa, l'obiettivo è quello del molto alto.</b> C'è un fattore singolo molto alto (" + singoli(s, v).join("; ") + "): la Tab. 3 del 2025 mette questa persona almeno ad alto" + pgs(L + "p. 4364") + ", per la 2019 il rischio in genere è alto o molto alto" + pgs("ESC/EAS 2019, p. 121") +
+      ", e lo SCORE2-Diabetes, che da 20% in su direbbe molto alto" + pgs(E + "Tab. 7, p. 4060") + ", " + (R.p.stato === "eta" ? "a questa età non c'è" : (R.p.stato === "no" ? "qui non vale" : "qui manca")) + ". È una <b>scelta nostra</b>, la più prudente.") +
+      ed("L'altra riga: se il rischio è alto e non molto alto", "LDL-C <b>" + due(2, u) + "</b> e almeno il 50% in meno. ESC/EAS 2025: " + corPill("I") + pgs("Tab. 3, p. 4364; Fig. 1, p. 4366") + ". ESC 2023: " + corPill("I", "A") + pgs("p. 4076") + ".");
     if (f.cat === 0) h += ed("Classe", "ESC/EAS 2025: " + corPill(o.cl) + pgs("Fig. 1, p. 4366") + ". La ESC 2023 non dà un obiettivo nel diabetico a rischio basso, per mancanza di prove" + pgs("p. 4075") + ".", true);
-    else h += ed("Classe", "ESC/EAS 2025: " + corPill(o.cl) + pgs("Fig. 1, p. 4366") + (o.cl === "IIa" && cat === 3 ? " (FH in prevenzione primaria)" : "") + (f.c23.cat !== null && f.c23.cat !== cat ? ". ESC 2023, a parità di categoria: " : ". ESC 2023: ") + (cat === 3 ? corPill("I", "B") + pgs("p. 4077") : corPill("I", "A") + pgs("p. 4076")) + ".", true);
+    else h += ed(f.forse ? "Classe, se molto alto" : "Classe", "ESC/EAS 2025: " + corPill(o.cl) + pgs("Fig. 1, p. 4366") + (o.cl === "IIa" && cat === 3 ? " (FH in prevenzione primaria)" : "") + (f.c23.cat !== null && f.c23.cat !== cat ? ". ESC 2023, a parità di categoria: " : ". ESC 2023: ") + (cat === 3 ? corPill("I", "B") + pgs("p. 4077") : corPill("I", "A") + pgs("p. 4076")) + ".", true);
     if (basso) h += nota("info", "<b>«Basso» non è lo stesso nelle due linee guida</b>: sotto 5% per la ESC 2023" + pgs("p. 4060") + ", sotto 2% per la ESC/EAS 2025, dove da 2 a meno di 10% è moderato" + pgs("Tab. 3, p. 4364") + ". Con " + fmtR(R.p.r) + " l'obiettivo è quello della riga «moderato». È una scelta nostra, la più prudente: quella tabella nomina lo SCORE2, non lo SCORE2-Diabetes.");
-    if (cat >= 2) h += '<div class="paesi">Secondo obiettivo, non-HDL-C: &lt;' + fob(NH[u][cat], u) + " " + un(u) + " " + corPill("I", "B") + pgs(E + "p. 4077") + ".</div>";
+    if (cat >= 2) h += '<div class="paesi">Secondo obiettivo, non-HDL-C: &lt;' + fob(NH[u][cat], u) + " " + un(u) + (f.forse ? ", quello del molto alto; se il rischio è alto &lt;" + fob(NH[u][2], u) : "") + " " + corPill("I", "B") + pgs(E + "p. 4077") + ".</div>";
     if (o.estremo !== null) h += nota("", "<b>Eventi ricorrenti o polivascolare</b>: si può considerare &lt;" + fob(o.estremo, u) + " " + un(u) + " " + corPill("IIb") + pgs(L + "Fig. 1, p. 4366") + ".");
     if (cat < 3 && ((f.tipo === "almeno") || (R.p.stato === "ok" && R.p.r >= 19 && R.p.r < 20))) h += nota("", "Se il rischio risultasse molto alto l'obiettivo scenderebbe a " + due(3, u) + ".");
     // che cosa darebbe l'altra tabella (scelta del medico, 24/12/2026)
@@ -922,9 +935,10 @@ html.js.motore-ko #nomotore{display:block}
     else if (s.ter) {
       if (ok(v.ldlo)) {
         dato = s.ldlo < o.v; meta = cat < 2 ? true : (o.meta === null ? null : s.ldlo <= o.meta);
-        if (dato && meta === true) h += nota(f.tipo === "almeno" ? "" : "ok", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: obiettivo raggiunto" + (f.tipo === "almeno" ? " per la categoria «almeno " + CATN[cat] + "». Se la categoria sale, l'obiettivo scende: prima completa i dati" : "") + ". La terapia continua.");
+        if (dato && meta === true && f.forse) h += nota("ok", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: obiettivo raggiunto, anche se il rischio risultasse molto alto. La terapia continua.");
+        else if (dato && meta === true) h += nota(f.tipo === "almeno" ? "" : "ok", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: obiettivo raggiunto" + (f.tipo === "almeno" ? " per la categoria «almeno " + CATN[cat] + "». Se la categoria sale, l'obiettivo scende: prima completa i dati" : "") + ". La terapia continua.");
         else if (dato && meta === null) h += nota("", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: sotto la soglia. Senza il valore di partenza la riduzione del 50% non si può verificare.");
-        else h += nota("stop", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: " + (dato ? "sotto la soglia, ma non è almeno la metà del valore di partenza" : "sopra l'obiettivo") + ". Va intensificata la terapia.");
+        else h += nota("stop", "<b>LDL-C di oggi " + fob2(s.ldlo, u) + " " + un(u) + "</b>: " + (dato ? "sotto la soglia, ma non è almeno la metà del valore di partenza" : "sopra l'obiettivo" + (f.forse && s.ldlo < OB[u][2] ? " (è sotto " + fob(OB[u][2], u) + ", la soglia del rischio alto, ma non sotto " + fob(o.v, u) + ")" : "")) + ". Va intensificata la terapia.");
         if (ok(v.ldl) && s.ldlo > s.ldl) h += nota("", "In terapia l'LDL-C è più alto che senza: controlla i due valori, e se il farmaco viene preso.");
       } else h += '<div class="paesi">In terapia: scrivi l\'LDL-C di oggi per sapere se l\'obiettivo è raggiunto.</div>';
     } else if (s.asc) h += nota("ok", "<b>Farmaco sì</b>: con un'ASCVD si chiede almeno il 50% in meno da qualunque valore si parta" + pgs(E + "p. 4077") + ".");
@@ -950,7 +964,7 @@ html.js.motore-ko #nomotore{display:block}
     else if (c === null) h += '<div class="paesi">Scrivi l\'LDL-C senza farmaci: decide se iniziare, e con quale classe.</div>';
     else {
       x = classeLdl(cat, c);
-      if (x) h += nota("ok", "<b>Farmaco sì</b>, insieme allo stile di vita: LDL-C di partenza " + fob2(s.ldl, u) + " " + un(u) + ", classe " + corPill(x[0], x[1]) + pgs(L + "Rec. Table 1, p. 4367") + ".");
+      if (x) h += nota("ok", "<b>Farmaco sì</b>, insieme allo stile di vita: LDL-C di partenza " + fob2(s.ldl, u) + " " + un(u) + ", classe " + corPill(x[0], x[1]) + pgs(L + "Rec. Table 1, p. 4367") + (f.forse && c === 2 ? ". Se il rischio è alto e non molto alto, " + corPill("IIa", "A") : (f.forse && c === 1 ? ". Se il rischio è alto e non molto alto la tabella non ha una riga" : "")) + ".");
       else h += nota("info", "Con " + fob2(s.ldl, u) + " " + un(u) + " di partenza la Rec. Table 1 del 2025 non ha una riga" + pgs("p. 4367") + (cat >= 2 ? ". La ESC 2023 chiede comunque almeno il 50% in meno" + pgs("pp. 4076–4077") + ": decidi con la persona." : ": stile di vita, e l'LDL-C si ripete."));
     }
     if (ck60 && s.asc && !s.ter) h += nota("ok", "<b>Farmaco sì, qualunque sia l'LDL-C</b>: con eGFR &lt;60, senza dialisi né trapianto, è raccomandata una terapia a base di statina " + corPill("I", "A") + pgs(K + "Rec. Table 10, p. 27") + ".");
@@ -986,13 +1000,16 @@ html.js.motore-ko #nomotore{display:block}
     else if (o.farm === "corso") {
       if (v.pas < 120 && o.bers === "120") h += nota("", "<b>" + ora + " in terapia</b>: sotto il bersaglio. Cerca capogiri e ortostatismo; la ESC 2023 sotto 120 non scendeva" + pgs("p. 4074") + ".");
       else if (o.bers === "120" ? v.pas < 130 : (o.bers === "ind" ? false : v.pas < 140 && (o.bers === "140" || v.pad < 90))) h += nota(prov || (o.bers === "120" && v.pad >= 80) ? "" : "ok", "<b>" + ora + " in terapia</b>: sistolica a bersaglio." + (o.bers === "120" && v.pad >= 80 ? " Con la diastolica ancora da 80 in su si può considerare di portarla a 70–79 " + corPill("IIb", "C") + pgs(H + "p. 3966") + "." : ""));
-      else if (o.bers === "ind") h += nota("", "<b>" + ora + " in terapia</b>: con eGFR &lt;30 se intensificare si decide sulla persona, con il nefrologo.");
+      else if (o.bers === "ind") h += nota("", "<b>" + ora + " in terapia</b>: " + (!o.alta ? "con" : "ancora da 140/90 in su, dove il farmaco " +
+        (o.largo ? "va considerato, sorvegliando la tolleranza" + (s.confPA ? "" : ", se la pressione è confermata") + " " + corPill("IIa", "B") + pgs(H + "p. 3963") :
+          "è indicato a qualunque rischio" + (s.confPA ? "" : ", se la pressione è confermata") + " " + corPill("I", "A") + pgs(H + "pp. 3963, 3975")) + ". Con") +
+        " eGFR &lt;30 " + (v.pas < 120 ? "se cambiare la terapia" : (o.alta ? "come e quanto intensificare" : "se intensificare")) + " si decide sulla persona, con il nefrologo." + (v.pas < 120 ? " La sistolica è sotto 120: cerca sintomi o segni di ipotensione" + pgs(H + "Fig. 20, p. 3965") + "." : ""));
       else h += nota("stop", "<b>" + ora + " in terapia</b>: sopra il bersaglio. Prima di aggiungere, controlla l'aderenza e misura la pressione in piedi " + corPill("I", "B") + pgs(H + "p. 3975") + ".");
     }
     else if (o.farm === "si" && o.largo) h += nota("ok", "<b>Il farmaco va considerato</b>: " + ora + " confermata. Per " + perche(s, o) + " la fonte lo considera solo da qui in su, perché il guadagno è incerto, e sorvegliando la tolleranza " + corPill("IIa", "B") + pgs(H + "p. 3963") + ".");
     else if (o.farm === "si") h += nota("ok", "<b>Farmaco sì</b>, insieme allo stile di vita: " + ora + " confermata, da ≥140/90 a qualunque rischio " + corPill("I", "A") + pgs(H + "pp. 3963, 3975") + ".");
     else if (o.farm === "conferma") h += nota("", "<b>Prima si conferma</b>: " + ora + " in ambulatorio. Se fuori dallo studio o alle visite successive resta ≥140/90, " + (o.largo ? "il farmaco va considerato " + corPill("IIa", "B") : "farmaco subito " + corPill("I", "A")) + pgs(H + "p. 3963") + ".");
-    else if (o.farm === "g30") h += nota("", "<b>" + ora + ", eGFR &lt;30: da quale pressione cominciare non lo decidono le fonti.</b> Il testo della ESC 2024 aspetta oltre 140/90" + pgs("p. 3963") + ", la riga del farmaco da 130/80 della ESC 2026 vale da 30 in su" + pgs(K + "p. 26") + ". Si decide sulla persona.");
+    else if (o.farm === "g30") h += nota("", "<b>" + ora + ", eGFR &lt;30: da quale pressione cominciare non lo decidono le fonti.</b> La ESC 2024 con la malattia renale moderata o grave dà il farmaco da 130/80, se ben tollerato, senza un limite di eGFR " + corPill("I", "A") + pgs("Rec. Table 26, p. 3976") + ". Il suo testo aspetta oltre 140/90 se l'aspettativa di vita è sotto i 3 anni per rischi concorrenti, e fra questi nomina l'eGFR &lt;30" + pgs("p. 3963") + ". La riga della ESC 2026, sempre da 130/80, vale solo con eGFR da 30 in su " + corPill("I", "A") + pgs(K + "p. 26") + ". <b>Si decide sulla persona.</b>");
     else if (o.farm === "largo") h += nota("info", "<b>Farmaco non ancora</b>: per " + perche(s, o) + " si aspetta 140/90 " + corPill("IIa", "B") + pgs(H + "p. 3963") + ". Intanto stile di vita.");
     else if (o.farm === "si3") h += nota("ok", "<b>Farmaco sì, se dopo al massimo 3 mesi di stile di vita resta ≥130/80 confermata</b> " + corPill("I", "A") + pgs(H + "p. 3975") + ": oggi " + ora + "." + (ok(v.eta) && v.eta >= ETA.pa60 && !o.altre && R.p.stato === "ok" && R.p.r < 10 ? " Qui lo SCORE2-Diabetes è sotto 10%: la fonte lo usa per rinunciare al farmaco «soprattutto» sotto i 60 anni" + pgs(H + "Fig. 7, p. 3938") + ", quindi parlane." : ""));
     else if (o.farm === "sotto10") h += nota("info", "<b>Il farmaco può non servire ancora</b>: " + ora + ", meno di 60 anni, solo il diabete e SCORE2-Diabetes " + fmtR(R.p.r) + ", sotto 10% " + corPill("IIa", "B") + pgs(H + "pp. 3938–3939") + ". Stile di vita, e si rimisura.");
