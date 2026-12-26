@@ -841,7 +841,7 @@ html.js.motore-ko #nomotore{display:block}
     var h = '<div class="esito"><span class="big">Nessun esito</span>' + chip("kx", "fuori dallo strumento") + "</div>", i;
     for (i = 0; i < g.length; i++) {
       if (g[i] === "min") h += nota("stop", "<b>Sotto i 18 anni</b> questo strumento non vale: categorie, punteggio e bersagli sono dell'adulto.");
-      if (g[i] === "t1") h += nota("stop", "<b>Non è un diabete di tipo 2</b>: il punteggio e la Tab. 7 sono del tipo 2" + pgs(E + "pp. 4060–4061") + ". Il tipo 1 ha una sezione sua" + pgs(E + "sezione 11, p. 4107") + "; per l'LDL-C un esordio precoce da oltre 20 anni è già rischio molto alto" + pgs(L + "Tab. 3, p. 4364") + ".");
+      if (g[i] === "t1") h += nota("stop", "<b>Non è un diabete di tipo 2</b>: il punteggio e la Tab. 7 sono del tipo 2" + pgs(E + "pp. 4060–4061") + ". Il tipo 1 ha una sezione sua" + pgs(E + "sezione 11, p. 4107") + "; per l'LDL-C un esordio precoce da oltre 20 anni è già rischio molto alto" + pgs(L + "Tab. 3, p. 4364") + ". Categoria di rischio e obiettivo di LDL-C del tipo 1 sono nel <b>Tool SCORE2</b>, senza un punteggio: per il tipo 1 lì non c'è.");
       if (g[i] === "dka") h += nota("stop", "<b>Chetoacidosi o stato iperosmolare in corso</b>: prima si cura quello. Pressione, lipidi, creatinina e albuminuria di questi giorni non descrivono la persona: si rimisurano a quadro risolto. È una regola dello strumento, le fonti non ne parlano.");
       if (g[i] === "grav") h += nota("stop", "<b>Gravidanza, gravidanza programmata o allattamento</b>: il punteggio non si applica" + pgs("ESC 2023, suppl. p. 6") + ", e i bersagli di sempre nemmeno: qui sotto c'è solo quello che le fonti dicono per la gravidanza.");
     }
