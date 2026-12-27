@@ -967,6 +967,8 @@ html.js.motore-ko #nomotore{display:block}
     // il farmaco
     if (s.fert) return { bar:null, k:CATK[cat], t:"&lt;" + fob(o.v, u) + " " + un(u), h:s.dial || s.tx ? noStat(s) + '<div style="margin-top:14px">' + h + "</div>" : h + noStat(s, true) };
     c = colonna(ok(v.ldl) ? s.ldl : null, u);
+    // malattia renale con eGFR >=60: la I A della ESC 2023, a ogni eta', se non la da' gia' la riga mostrata (scelta del medico, 27/12/2026, voce 99)
+    function reneSu(prima) { return ok(v.egfr) && v.egfr >= GFR.g60 && ok(v.alb) && v.alb >= 1 ? nota("info", "Nel diabete con una malattia renale la ESC 2023 raccomanda la statina, da sola o con ezetimibe, " + corPill("I", "A") + pgs(E + "p. 4103") + (prima === "persona" ? ". Contala nella decisione con la persona." : prima ? ". Qui resta prima " + prima + ", scelta nostra." : ".")) : ""; }
     var ck60 = !s.dial && !s.tx && ok(v.egfr) && v.egfr < GFR.g60, anz = prim && ok(v.eta) && v.eta > ETA.ann75, gio = prim && !s.fh && ok(v.eta) && v.eta <= ETA.stat30 && !(ok(v.ldl) && s.ldl >= SING.ldl[u]);
     if (s.dial || s.tx) h = rigaKrt(s, classeLdl(cat, c), anz, gio) + '<div style="margin-top:14px">' + h + "</div>";
     if (s.dial || (s.tx && !s.ter)) { /* risponde la riga qui sopra */ }
@@ -994,12 +996,13 @@ html.js.motore-ko #nomotore{display:block}
       else if (ok(v.ldl)) h += nota("info", "<b>Fino a 30 anni, nel diabete</b>: senza danno d'organo e con un LDL-C non sopra 2,5 mmol/L (97 mg/dL) è ragionevole rimandare la statina ai 30 anni, se non ha sintomi" + pgs("ESC/EAS 2019, p. 155, nel testo") + "." + (R.d.manca.length ? " Il danno d'organo però non è ancora escluso: manca " + elenco(R.d.manca) + "." : ""));
       else h += '<div class="paesi">Scrivi l\'LDL-C senza farmaci: fino a 30 anni la statina si può considerare con un danno d\'organo o un LDL-C sopra 2,5 mmol/L (97 mg/dL).</div>';
     }
-    else if (anz) h += nota("", "<b>Oltre i 75 anni, in prevenzione primaria</b>: cominciare una statina si può considerare, se il rischio è alto o più " + corPill("IIb", "B") + pgs("ESC/EAS 2019, p. 153") + (cat >= 2 ? "." : ". Qui il rischio non arriva ad alto."));
-    else if (c === null) h += '<div class="paesi">Scrivi l\'LDL-C senza farmaci: decide se iniziare, e con quale classe.</div>';
+    else if (anz) h += nota("", "<b>Oltre i 75 anni, in prevenzione primaria</b>: cominciare una statina si può considerare, se il rischio è alto o più " + corPill("IIb", "B") + pgs("ESC/EAS 2019, p. 153") + (cat >= 2 ? "." : ". Qui il rischio non arriva ad alto.")) + reneSu("la riga dell'età");
+    else if (c === null) h += '<div class="paesi">Scrivi l\'LDL-C senza farmaci: decide se iniziare, e con quale classe.</div>' + reneSu("");
     else {
       x = classeLdl(cat, c);
       if (x) h += nota("ok", "<b>Farmaco sì</b>, insieme allo stile di vita: LDL-C di partenza " + fob2(s.ldl, u) + " " + un(u) + ", classe " + corPill(x[0], x[1]) + pgs(L + "Rec. Table 1, p. 4367") + (f.forse && c === 2 ? ". Se il rischio è alto e non molto alto, " + corPill("IIa", "A") : (f.forse && c === 1 ? ". Se il rischio è alto e non molto alto la tabella non ha una riga" : "")) + ".");
       else h += nota("info", "Con " + fob2(s.ldl, u) + " " + un(u) + " di partenza la Rec. Table 1 del 2025 non ha una riga" + pgs("p. 4367") + (cat >= 2 ? ". La ESC 2023 chiede comunque almeno il 50% in meno" + pgs("pp. 4076–4077") + ": decidi con la persona." : ": stile di vita, e l'LDL-C si ripete."));
+      if (!x || x[0] !== "I" || x[1] !== "A" || (f.forse && c <= 2)) h += reneSu(x ? "la tabella generale" : "persona");
     }
     if (ck60 && s.asc && !s.ter) h += nota("ok", "<b>Farmaco sì, qualunque sia l'LDL-C</b>: con eGFR &lt;60, senza dialisi né trapianto, è raccomandata una terapia a base di statina " + corPill("I", "A") + pgs(K + "Rec. Table 10, p. 27") + ".");
     return { k:CATK[cat], t:"&lt;" + fob(o.v, u) + " " + un(u), h:h };
